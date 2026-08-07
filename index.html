@@ -315,6 +315,16 @@ const videoMeta = blob => new Promise((res, rej) => {
 });
 const mb = b => (b.size / 1048576).toFixed(1) + ' MB';
 
+// El File que devuelve <input type="file"> en Android no contiene los datos: es una
+// referencia al proveedor de archivos (content://). Para cuando IndexedDB intenta
+// serializarlo, el permiso de lectura puede haber caducado, y falla con
+// "Failed to write blobs (InvalidBlob)". Leerlo a memoria en cuanto se elige, mientras
+// el handle sigue vivo, lo convierte en un Blob real y elimina el problema.
+async function aBlobReal(f) {
+  const buf = await f.arrayBuffer();
+  return new Blob([buf], { type: f.type || 'application/octet-stream' });
+}
+
 function busy(on, msg) {
   $('#busy').classList.toggle('on', on);
   if (msg) $('#busy-msg').textContent = msg;
@@ -443,29 +453,41 @@ $('#drop-vid').onclick = () => $('#file-vid').click();
 
 $('#file-img').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
+  $('#note-img').textContent = 'Leyendo la imagen…';
   try {
-    const img = await blobToImage(f);
-    draft.image = f;
+    const blob = await aBlobReal(f);
+    const img = await blobToImage(blob);
+    draft.image = blob;
     draft.imgAspect = img.width / img.height;
-    const url = URL.createObjectURL(f);
+    const url = URL.createObjectURL(blob);
     $('#prev-img').innerHTML = `<img src="${url}" alt="">`;
     $('#prev-img').style.display = 'flex';
-    $('#note-img').textContent = `${img.width}×${img.height} px · ${mb(f)} · proporción ${draft.imgAspect.toFixed(3)}`;
-  } catch { $('#note-img').textContent = 'No se pudo leer esa imagen.'; }
+    $('#note-img').textContent = `${img.width}×${img.height} px · ${mb(blob)} · proporción ${draft.imgAspect.toFixed(3)}`;
+  } catch {
+    draft.image = null;
+    $('#note-img').textContent = 'No se pudo leer esa imagen. Si la elegiste desde Google Fotos o Drive, ' +
+      'descárgala primero a la memoria del teléfono y vuelve a intentarlo.';
+  }
   checkReady();
 };
 
 $('#file-vid').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
+  $('#note-vid').textContent = 'Leyendo el video…';
   try {
-    const m = await videoMeta(f);
-    draft.video = f;
+    const blob = await aBlobReal(f);
+    const m = await videoMeta(blob);
+    draft.video = blob;
     draft.vidAspect = m.w / m.h;
     $('#prev-vid').innerHTML = `<video src="${m.url}" controls playsinline muted></video>`;
     $('#prev-vid').style.display = 'flex';
-    $('#note-vid').textContent = `${m.w}×${m.h} px · ${m.dur.toFixed(1)} s · ${mb(f)}`
-      + (f.size > 30 * 1048576 ? ' · pesado, considera comprimirlo' : '');
-  } catch { $('#note-vid').textContent = 'No se pudo leer ese video. Prueba con un MP4 (H.264).'; }
+    $('#note-vid').textContent = `${m.w}×${m.h} px · ${m.dur.toFixed(1)} s · ${mb(blob)}`
+      + (blob.size > 25 * 1048576 ? ' · pesado, conviene comprimirlo' : '');
+  } catch {
+    draft.video = null;
+    $('#note-vid').textContent = 'No se pudo leer ese video. Si lo elegiste desde Google Fotos o Drive, ' +
+      'descárgalo primero a la memoria del teléfono. Si ya está en el teléfono, prueba con un MP4 (H.264).';
+  }
   checkReady();
 };
 
@@ -494,9 +516,35 @@ $('#save').onclick = async () => {
     render();
   } catch (err) {
     busy(false);
-    alert('No se pudo guardar: ' + err.message + '\n\nSi el video es muy grande, prueba con uno más ligero.');
+    alert(await diagnostico(err));
   }
 };
+
+// El mensaje genérico de IndexedDB no dice nada útil. Estas tres causas se distinguen
+// bien y cada una tiene una solución distinta.
+async function diagnostico(err) {
+  const m = (err && err.message) || String(err);
+  const nombre = (err && err.name) || '';
+
+  if (/InvalidBlob|Failed to write blobs/i.test(m)) {
+    return 'No se pudo guardar el archivo.\n\n' +
+      'Suele pasar cuando el video o la imagen se eligen desde Google Fotos, Drive o ' +
+      'una app de nube: el teléfono entrega un enlace en vez del archivo.\n\n' +
+      'Descárgalo primero a la memoria del teléfono y elígelo desde Archivos o Galería.';
+  }
+
+  if (nombre === 'QuotaExceededError' || /quota/i.test(m)) {
+    let espacio = '';
+    try {
+      const { usage, quota } = await navigator.storage.estimate();
+      espacio = `\n\nEstás usando ${(usage / 1048576).toFixed(0)} MB de ${(quota / 1048576).toFixed(0)} MB disponibles.`;
+    } catch {}
+    return 'No hay espacio de almacenamiento.' + espacio +
+      '\n\nElimina alguna obra o comprime el video (menos de 15 MB por obra).';
+  }
+
+  return 'No se pudo guardar: ' + m;
+}
 
 /* ═══════════════════════════════════════════════════════════════
    EXPORTAR .mind  (por si luego quieres una versión estática)
