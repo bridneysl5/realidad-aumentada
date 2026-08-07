@@ -1,0 +1,589 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Realidad aumentada — apunta a la obra</title>
+
+<script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
+<style>
+  :root {
+    --acento: #ffffff;
+    --fondo: #000000;
+    --texto: #ffffff;
+    --tenue: rgba(255, 255, 255, .62);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--fondo);
+    color: var(--texto);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a-scene { width: 100vw; height: 100vh; }
+
+  /* MindAR inyecta su propio canvas de video; lo dejamos a pantalla completa */
+  .mindar-ui-overlay { display: none !important; }
+
+  /* ---------- Pantalla de inicio ---------- */
+
+  #inicio {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    padding: 32px 28px calc(32px + env(safe-area-inset-bottom));
+    text-align: center;
+    background: radial-gradient(circle at 50% 38%, #1a1a1a 0%, #000 72%);
+  }
+
+  #inicio h1 {
+    margin: 0;
+    font-size: clamp(22px, 6vw, 30px);
+    font-weight: 600;
+    letter-spacing: -.02em;
+    line-height: 1.25;
+  }
+
+  #inicio p {
+    margin: 0;
+    max-width: 30ch;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--tenue);
+  }
+
+  .boton {
+    appearance: none;
+    border: 0;
+    border-radius: 999px;
+    padding: 17px 40px;
+    font-size: 17px;
+    font-weight: 600;
+    font-family: inherit;
+    color: #000;
+    background: var(--acento);
+    cursor: pointer;
+    transition: transform .15s ease, opacity .15s ease;
+    touch-action: manipulation;
+  }
+
+  .boton:active { transform: scale(.96); }
+  .boton:disabled { opacity: .5; cursor: default; }
+
+  .aviso {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, .42);
+    max-width: 34ch;
+  }
+
+  /* ---------- Indicador de escaneo ---------- */
+
+  #escaneo {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 26px;
+    pointer-events: none;
+  }
+
+  #escaneo.visible { display: flex; }
+
+  .marco {
+    width: min(62vw, 260px);
+    aspect-ratio: 1 / 1;
+    position: relative;
+    animation: respirar 2.6s ease-in-out infinite;
+  }
+
+  .marco span {
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    border: 3px solid var(--acento);
+    opacity: .9;
+  }
+
+  .marco span:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-radius: 6px 0 0 0; }
+  .marco span:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-radius: 0 6px 0 0; }
+  .marco span:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 6px; }
+  .marco span:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-radius: 0 0 6px 0; }
+
+  @keyframes respirar {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(.94); opacity: .55; }
+  }
+
+  #escaneo p {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 500;
+    color: #fff;
+    text-shadow: 0 1px 12px rgba(0, 0, 0, .85);
+  }
+
+  /* ---------- Control de sonido ---------- */
+
+  #sonido {
+    position: fixed;
+    z-index: 25;
+    top: calc(16px + env(safe-area-inset-top));
+    right: 16px;
+    width: 48px;
+    height: 48px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, .5);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #fff;
+    font-size: 20px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  #sonido.visible { display: flex; }
+
+  /* ---------- Error ---------- */
+
+  #error {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    padding: 32px 28px;
+    text-align: center;
+    background: #000;
+  }
+
+  #error.visible { display: flex; }
+  #error h2 { margin: 0; font-size: 20px; font-weight: 600; }
+  #error p { margin: 0; max-width: 32ch; font-size: 15px; line-height: 1.55; color: var(--tenue); }
+
+  /* ---------- Accesibilidad ---------- */
+
+  :focus-visible {
+    outline: 3px solid #4da3ff;
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .marco { animation: none; }
+    .boton { transition: none; }
+  }
+</style>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     CONFIGURACIÓN — lo único que necesitas editar
+     ══════════════════════════════════════════════════════════════════════ -->
+<script>
+  const CONFIG = {
+
+    // Archivo compilado con hiukim.github.io/mind-ar-js-doc/tools/compile
+    targets: './targets.mind',
+
+    // Una entrada por obra. El orden de targetIndex es el orden en que
+    // cargaste las imágenes en el compilador (la primera es 0).
+    obras: [
+      {
+        targetIndex:  0,
+        video:        './overlay.mp4',
+        targetAspect: 1,        // ancho ÷ alto de la IMAGEN disparadora (px)
+        videoAspect:  1.7778,   // ancho ÷ alto del VIDEO (px)
+        transparent:  false     // true = MP4 de máscara lateral (Anexo B)
+      }
+      // { targetIndex: 1, video: './obra-2.mp4', targetAspect: 0.7071, videoAspect: 0.5625, transparent: false }
+    ],
+
+    withAudio:     true,      // arrancar con sonido
+    restartOnFound: false,    // reiniciar el video al reencontrar la obra
+    fit:           'contain', // 'contain' | 'cover' | 'stretch'
+
+    // Textos de la pantalla de inicio
+    titulo:   'Realidad aumentada',
+    subtitulo: 'Apunta la cámara a la obra y espera un instante.',
+
+    // Parámetros de rastreo (sección 7 del documento técnico)
+    tracking: {
+      filterMinCF:      0.0001, // menor = más suave, más retardo
+      filterBeta:       0.005,  // mayor = más rápido, más tembloroso
+      missTolerance:    8,      // súbelo (15–20) si el video parpadea
+      warmupTolerance:  3       // súbelo si hay falsos positivos
+    }
+  };
+</script>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     Interfaz
+     ══════════════════════════════════════════════════════════════════════ -->
+
+<div id="inicio">
+  <h1 id="txt-titulo">Realidad aumentada</h1>
+  <p id="txt-subtitulo">Apunta la cámara a la obra y espera un instante.</p>
+  <button class="boton" id="btn-empezar" type="button">Iniciar experiencia</button>
+  <p class="aviso">
+    Se usará la cámara solo para reconocer la obra.<br>
+    No se graba, transmite ni almacena ninguna imagen.
+  </p>
+</div>
+
+<div id="escaneo" aria-hidden="true">
+  <div class="marco"><span></span><span></span><span></span><span></span></div>
+  <p>Buscando la obra…</p>
+</div>
+
+<button id="sonido" type="button" aria-label="Activar o silenciar el sonido">🔊</button>
+
+<div id="error" role="alert">
+  <h2 id="error-titulo">No se pudo iniciar</h2>
+  <p id="error-texto"></p>
+  <button class="boton" id="btn-reintentar" type="button">Reintentar</button>
+</div>
+
+<div id="medios" style="display:none" aria-hidden="true"></div>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     Componente de plano de video (normal y con máscara alfa lateral)
+     ══════════════════════════════════════════════════════════════════════ -->
+<script>
+  AFRAME.registerComponent('plano-video', {
+    schema: {
+      videoId:     { type: 'string' },
+      ancho:       { type: 'number', default: 1 },
+      alto:        { type: 'number', default: 1 },
+      transparent: { type: 'boolean', default: false }
+    },
+
+    init: function () {
+      const video = document.getElementById(this.data.videoId);
+      if (!video) return;
+
+      const tex = new THREE.VideoTexture(video);
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+
+      // three.js r152+ usa colorSpace; versiones anteriores, encoding
+      if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      else if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+
+      let material;
+
+      if (this.data.transparent) {
+        // Mitad izquierda: color. Mitad derecha: máscara en escala de grises.
+        material = new THREE.ShaderMaterial({
+          transparent: true,
+          uniforms: { map: { value: tex } },
+          vertexShader: `
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }`,
+          fragmentShader: `
+            uniform sampler2D map;
+            varying vec2 vUv;
+            void main() {
+              vec2 uvColor = vec2(vUv.x * 0.5, vUv.y);
+              vec2 uvAlpha = vec2(vUv.x * 0.5 + 0.5, vUv.y);
+              vec4 color = texture2D(map, uvColor);
+              float alpha = texture2D(map, uvAlpha).r;
+              gl_FragColor = vec4(color.rgb, alpha);
+            }`
+        });
+      } else {
+        material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+      }
+
+      const geometry = new THREE.PlaneGeometry(this.data.ancho, this.data.alto);
+      this.el.setObject3D('mesh', new THREE.Mesh(geometry, material));
+    },
+
+    remove: function () {
+      this.el.removeObject3D('mesh');
+    }
+  });
+</script>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     Escena
+     ══════════════════════════════════════════════════════════════════════ -->
+
+<a-scene
+  id="escena"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false"
+  renderer="colorManagement: true; antialias: true; alpha: true"
+  embedded>
+  <a-camera position="0 0 0" look-controls="enabled: false" cursor="fuse: false" raycaster="objects: none"></a-camera>
+</a-scene>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     Lógica
+     ══════════════════════════════════════════════════════════════════════ -->
+<script>
+(function () {
+  'use strict';
+
+  const escena     = document.getElementById('escena');
+  const pInicio    = document.getElementById('inicio');
+  const pEscaneo   = document.getElementById('escaneo');
+  const pError     = document.getElementById('error');
+  const errTitulo  = document.getElementById('error-titulo');
+  const errTexto   = document.getElementById('error-texto');
+  const btnEmpezar = document.getElementById('btn-empezar');
+  const btnReint   = document.getElementById('btn-reintentar');
+  const btnSonido  = document.getElementById('sonido');
+  const medios     = document.getElementById('medios');
+
+  const videos       = [];   // HTMLVideoElement por obra
+  const objetivos    = [];   // <a-entity> por obra
+  let   activos      = 0;    // obras visibles ahora mismo
+  let   conAudio     = CONFIG.withAudio;
+  let   iniciado     = false;
+
+  document.getElementById('txt-titulo').textContent    = CONFIG.titulo;
+  document.getElementById('txt-subtitulo').textContent = CONFIG.subtitulo;
+
+  /* ---------- Diagnóstico del entorno ---------- */
+
+  function contextoSeguro() {
+    return window.isSecureContext ||
+           location.protocol === 'https:' ||
+           ['localhost', '127.0.0.1'].includes(location.hostname);
+  }
+
+  function navegadorIncrustado() {
+    const ua = navigator.userAgent || '';
+    return /FBAN|FBAV|Instagram|Line\/|Twitter|TikTok|MicroMessenger/i.test(ua);
+  }
+
+  function mostrarError(titulo, texto, reintentable) {
+    errTitulo.textContent = titulo;
+    errTexto.innerHTML = texto;
+    btnReint.style.display = reintentable ? '' : 'none';
+    pError.classList.add('visible');
+    pEscaneo.classList.remove('visible');
+  }
+
+  /* ---------- Construcción de la escena ---------- */
+
+  function construirObras() {
+    CONFIG.obras.forEach(function (obra, i) {
+      const id = 'v' + i;
+
+      const video = document.createElement('video');
+      video.id = id;
+      video.src = obra.video;
+      video.loop = true;
+      video.muted = true;                 // requisito para poder precargar
+      video.playsInline = true;
+      video.preload = CONFIG.obras.length > 3 ? 'none' : 'auto';
+      video.crossOrigin = 'anonymous';
+      video.setAttribute('playsinline', '');
+      video.setAttribute('webkit-playsinline', '');
+      video.addEventListener('error', function () {
+        mostrarError(
+          'Falta el video',
+          'No se pudo cargar <code>' + obra.video + '</code>. ' +
+          'Verifica que el archivo esté junto a <code>index.html</code>.',
+          false
+        );
+      });
+      medios.appendChild(video);
+      videos.push(video);
+
+      // Dimensiones del plano: MindAR normaliza el ancho del target a 1
+      const tW = 1;
+      const tH = 1 / obra.targetAspect;
+      let w, h;
+
+      if (CONFIG.fit === 'stretch') {
+        w = tW; h = tH;
+      } else {
+        const porAlto  = { w: tH * obra.videoAspect, h: tH };
+        const porAncho = { w: tW, h: tW / obra.videoAspect };
+        const cabe     = porAlto.w <= tW;
+        const elegido  = (CONFIG.fit === 'cover') ? (cabe ? porAncho : porAlto)
+                                                  : (cabe ? porAlto  : porAncho);
+        w = elegido.w; h = elegido.h;
+      }
+
+      const objetivo = document.createElement('a-entity');
+      objetivo.setAttribute('mindar-image-target', 'targetIndex: ' + obra.targetIndex);
+
+      const plano = document.createElement('a-entity');
+      plano.setAttribute('plano-video',
+        'videoId: ' + id +
+        '; ancho: ' + w.toFixed(5) +
+        '; alto: '  + h.toFixed(5) +
+        '; transparent: ' + !!obra.transparent);
+      plano.setAttribute('position', '0 0 0.001');
+
+      objetivo.appendChild(plano);
+      escena.appendChild(objetivo);
+      objetivos.push(objetivo);
+
+      objetivo.addEventListener('targetFound', function () {
+        activos++;
+        actualizarEscaneo();
+        if (CONFIG.restartOnFound) video.currentTime = 0;
+        video.muted = !conAudio;
+        video.play().catch(function () { /* autoplay bloqueado: ignorar */ });
+      });
+
+      objetivo.addEventListener('targetLost', function () {
+        activos = Math.max(0, activos - 1);
+        actualizarEscaneo();
+        video.pause();
+      });
+    });
+  }
+
+  function actualizarEscaneo() {
+    pEscaneo.classList.toggle('visible', iniciado && activos === 0);
+    pEscaneo.setAttribute('aria-hidden', activos === 0 ? 'false' : 'true');
+  }
+
+  /* ---------- Sonido ---------- */
+
+  function pintarBotonSonido() {
+    btnSonido.textContent = conAudio ? '🔊' : '🔇';
+    btnSonido.setAttribute('aria-label', conAudio ? 'Silenciar el sonido' : 'Activar el sonido');
+  }
+
+  btnSonido.addEventListener('click', function () {
+    conAudio = !conAudio;
+    videos.forEach(function (v) { v.muted = !conAudio; });
+    pintarBotonSonido();
+  });
+
+  /* ---------- Arranque ---------- */
+
+  async function empezar() {
+    btnEmpezar.disabled = true;
+    btnEmpezar.textContent = 'Iniciando…';
+
+    if (!contextoSeguro()) {
+      mostrarError(
+        'Se requiere HTTPS',
+        'La cámara solo funciona en páginas servidas por <b>HTTPS</b> o desde <code>localhost</code>. ' +
+        'Publica el proyecto en un hosting con certificado.',
+        false
+      );
+      return;
+    }
+
+    // Desbloqueo de reproducción dentro del gesto del usuario (requisito de iOS)
+    videos.forEach(function (v) {
+      const p = v.play();
+      if (p && p.then) p.then(function () { v.pause(); }).catch(function () {});
+      else { try { v.pause(); } catch (e) {} }
+    });
+
+    try {
+      const sistema = escena.systems['mindar-image-system'];
+      await sistema.start();
+    } catch (e) {
+      if (e && (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError')) {
+        mostrarError(
+          'Cámara bloqueada',
+          navegadorIncrustado()
+            ? 'Estás dentro del navegador de otra aplicación, que no permite usar la cámara. ' +
+              'Abre este enlace en <b>Safari</b> o <b>Chrome</b>.'
+            : 'Concede el permiso de cámara y vuelve a intentarlo. ' +
+              'Si ya lo rechazaste, actívalo desde los ajustes del navegador para este sitio.',
+          true
+        );
+      } else if (e && e.name === 'NotFoundError') {
+        mostrarError('Sin cámara', 'No se detectó ninguna cámara en este dispositivo.', false);
+      } else {
+        mostrarError(
+          'No se pudo iniciar',
+          'Revisa que <code>' + CONFIG.targets + '</code> esté junto a <code>index.html</code>.<br>' +
+          '<small>' + ((e && e.message) || e) + '</small>',
+          true
+        );
+      }
+      return;
+    }
+
+    iniciado = true;
+    pInicio.style.display = 'none';
+    btnSonido.classList.add('visible');
+    pintarBotonSonido();
+    actualizarEscaneo();
+  }
+
+  btnEmpezar.addEventListener('click', empezar);
+
+  btnReint.addEventListener('click', function () {
+    pError.classList.remove('visible');
+    btnEmpezar.disabled = false;
+    btnEmpezar.textContent = 'Iniciar experiencia';
+  });
+
+  escena.addEventListener('arError', function () {
+    mostrarError(
+      'Error de rastreo',
+      'No se pudo cargar el archivo de targets. Verifica <code>' + CONFIG.targets + '</code>.',
+      true
+    );
+  });
+
+  // Pausar todo al ocultar la pestaña (ahorra batería y calor)
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) videos.forEach(function (v) { v.pause(); });
+  });
+
+  /* ---------- Inicialización ---------- */
+
+  // maxTrack por defecto es 1: sin esto, con varias obras solo se rastrearía una.
+  // Cada target simultáneo cuesta CPU, así que se limita a 2 salvo proyectos grandes.
+  const maxTrack = Math.min(CONFIG.obras.length, 2);
+
+  escena.setAttribute('mindar-image',
+    'imageTargetSrc: ' + CONFIG.targets +
+    '; autoStart: false; uiLoading: no; uiScanning: no; uiError: no' +
+    '; maxTrack: ' + maxTrack +
+    '; filterMinCF: '     + CONFIG.tracking.filterMinCF +
+    '; filterBeta: '      + CONFIG.tracking.filterBeta +
+    '; missTolerance: '   + CONFIG.tracking.missTolerance +
+    '; warmupTolerance: ' + CONFIG.tracking.warmupTolerance);
+
+  construirObras();
+
+  if (!contextoSeguro()) {
+    document.querySelector('.aviso').innerHTML =
+      '<b>Aviso:</b> esta página no se está sirviendo por HTTPS. La cámara no funcionará.';
+  } else if (navegadorIncrustado()) {
+    document.querySelector('.aviso').innerHTML =
+      '<b>Abre este enlace en Safari o Chrome.</b><br>' +
+      'El navegador de esta aplicación no permite usar la cámara.';
+  }
+})();
+</script>

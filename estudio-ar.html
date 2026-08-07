@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101018">
+<title>Estudio AR</title>
+<style>
+:root{
+  --ink:#101018;
+  --ink-2:#181822;
+  --ink-3:#22222f;
+  --paper:#ecebe6;
+  --dim:rgba(236,235,230,.55);
+  --dimmer:rgba(236,235,230,.28);
+  --line:rgba(236,235,230,.14);
+  --accent:#8f7cff;
+  --danger:#ff6b6b;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--ink);color:var(--paper);
+  font-family:ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+body.ar{overflow:hidden}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* ---------- Estructura ---------- */
+.wrap{max-width:900px;margin:0 auto;padding:28px 20px 120px}
+header.top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
+  padding-bottom:20px;border-bottom:1px solid var(--line);margin-bottom:28px}
+header.top h1{margin:0;font-size:22px;font-weight:600;letter-spacing:-.02em}
+header.top .sub{font-family:var(--mono);font-size:11px;color:var(--dimmer);
+  letter-spacing:.08em;text-transform:uppercase;margin-top:4px}
+
+.btn{border:1px solid var(--line);background:var(--ink-2);color:var(--paper);
+  border-radius:10px;padding:11px 18px;font-size:14px;font-weight:500;
+  transition:background .15s ease,border-color .15s ease}
+.btn:hover{background:var(--ink-3);border-color:var(--dimmer)}
+.btn.primary{background:var(--paper);color:var(--ink);border-color:var(--paper);font-weight:600}
+.btn.primary:hover{background:#fff}
+.btn.ghost{background:transparent}
+.btn.danger{color:var(--danger);border-color:transparent;background:transparent;padding:8px 10px}
+.btn:disabled{opacity:.35;cursor:default}
+.btn.wide{width:100%;justify-content:center}
+
+/* ---------- Biblioteca ---------- */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.card{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--ink-2);
+  display:flex;flex-direction:column}
+.card .thumb{position:relative;aspect-ratio:4/3;background:#000;display:flex;align-items:center;justify-content:center}
+.card .thumb img{max-width:100%;max-height:100%;object-fit:contain}
+.card .idx{position:absolute;top:9px;left:9px;font-family:var(--mono);font-size:10px;
+  letter-spacing:.06em;background:rgba(16,16,24,.82);border:1px solid var(--line);
+  padding:3px 7px;border-radius:5px;color:var(--dim)}
+.card .body{padding:13px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.card .name{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .meta{font-family:var(--mono);font-size:10.5px;color:var(--dimmer);margin-top:3px}
+
+.empty{border:1px dashed var(--line);border-radius:14px;padding:52px 24px;text-align:center}
+.empty h2{margin:0 0 8px;font-size:17px;font-weight:600}
+.empty p{margin:0 auto;max-width:38ch;font-size:14px;line-height:1.6;color:var(--dim)}
+
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:5;
+  background:linear-gradient(to top,var(--ink) 62%,transparent);
+  padding:26px 20px calc(20px + env(safe-area-inset-bottom))}
+.dock .inner{max-width:900px;margin:0 auto;display:flex;gap:10px}
+.dock .btn{flex:1}
+
+/* ---------- Formulario ---------- */
+.sheet{position:fixed;inset:0;z-index:20;background:var(--ink);overflow-y:auto;display:none}
+.sheet.on{display:block}
+.sheet .wrap{padding-bottom:40px}
+.field{margin-bottom:22px}
+.field label{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--dimmer);margin-bottom:9px}
+.drop{border:1px dashed var(--line);border-radius:12px;padding:26px;text-align:center;
+  background:var(--ink-2);cursor:pointer;transition:border-color .15s ease}
+.drop:hover{border-color:var(--dimmer)}
+.drop small{display:block;color:var(--dimmer);font-size:12.5px;margin-top:5px}
+.preview{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#000;
+  display:flex;align-items:center;justify-content:center;min-height:150px}
+.preview img,.preview video{max-width:100%;max-height:270px;display:block}
+input[type=text]{width:100%;padding:12px 14px;border-radius:10px;background:var(--ink-2);
+  border:1px solid var(--line);color:var(--paper);font:inherit;font-size:15px}
+.seg{display:flex;gap:8px}
+.seg button{flex:1;border:1px solid var(--line);background:var(--ink-2);color:var(--dim);
+  border-radius:10px;padding:11px;font-size:13.5px}
+.seg button[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--paper);font-weight:600}
+.note{font-size:12.5px;color:var(--dimmer);line-height:1.55;margin-top:8px}
+input[type=file]{display:none}
+
+/* ---------- Progreso ---------- */
+.busy{position:fixed;inset:0;z-index:40;background:rgba(16,16,24,.94);display:none;
+  flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:32px;text-align:center}
+.busy.on{display:flex}
+.bar{width:min(320px,80vw);height:3px;background:var(--ink-3);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s ease}
+.busy p{margin:0;font-size:14px;color:var(--dim)}
+.busy .pct{font-family:var(--mono);font-size:26px}
+
+/* ---------- Visor AR ---------- */
+#gate{position:fixed;inset:0;z-index:30;background:var(--ink);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:26px;padding:32px;text-align:center}
+#gate h2{margin:0;font-size:clamp(24px,7vw,36px);font-weight:600;letter-spacing:-.02em}
+#gate p{margin:0;max-width:32ch;font-size:14.5px;line-height:1.6;color:var(--dim)}
+#hint{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;pointer-events:none}
+#hint.on{display:flex}
+.frame{width:min(66vw,290px);aspect-ratio:1;position:relative}
+.frame span{position:absolute;width:30px;height:30px;border:2px solid var(--paper)}
+.frame span:nth-child(1){top:0;left:0;border-right:0;border-bottom:0}
+.frame span:nth-child(2){top:0;right:0;border-left:0;border-bottom:0}
+.frame span:nth-child(3){bottom:0;left:0;border-right:0;border-top:0}
+.frame span:nth-child(4){bottom:0;right:0;border-left:0;border-top:0}
+.frame::after{content:"";position:absolute;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:sweep 2.6s ease-in-out infinite}
+@keyframes sweep{0%,100%{top:3%}50%{top:97%}}
+#hint b{position:absolute;bottom:13vh;font-weight:500;font-size:13.5px;
+  background:rgba(16,16,24,.65);padding:9px 18px;border-radius:99px;backdrop-filter:blur(8px)}
+.arbtn{position:fixed;z-index:25;width:50px;height:50px;border-radius:50%;display:none;
+  border:1px solid var(--line);background:rgba(16,16,24,.6);backdrop-filter:blur(10px);
+  color:var(--paper);font-size:19px;line-height:1;padding:0}
+.arbtn.on{display:block}
+#sound{right:16px;bottom:calc(16px + env(safe-area-inset-bottom))}
+#back{left:16px;top:calc(16px + env(safe-area-inset-top))}
+@media (prefers-reduced-motion:reduce){.frame::after{animation:none;top:50%}}
+</style>
+</head>
+<body>
+
+<!-- ══════════════ BIBLIOTECA ══════════════ -->
+<div id="app">
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <h1>Estudio AR</h1>
+        <div class="sub" id="status">cargando…</div>
+      </div>
+      <button class="btn ghost" id="export" title="Descargar targets.mind">↓ .mind</button>
+    </header>
+    <div id="list"></div>
+  </div>
+
+  <div class="dock">
+    <div class="inner">
+      <button class="btn" id="add">+ Nueva obra</button>
+      <button class="btn primary" id="open-ar">Abrir cámara</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ FORMULARIO ══════════════ -->
+<div class="sheet" id="sheet">
+  <div class="wrap">
+    <header class="top">
+      <div><h1>Nueva obra</h1><div class="sub">imagen · video · guardar</div></div>
+      <button class="btn ghost" id="cancel">Cancelar</button>
+    </header>
+
+    <div class="field">
+      <label>1 · Imagen de la obra</label>
+      <div class="drop" id="drop-img">Elegir imagen<small>La que el espectador va a enfocar con la cámara</small></div>
+      <div class="preview" id="prev-img" style="display:none"></div>
+      <div class="note" id="note-img"></div>
+    </div>
+
+    <div class="field">
+      <label>2 · Video superpuesto</label>
+      <div class="drop" id="drop-vid">Elegir video<small>MP4 · recomendado menos de 30 MB</small></div>
+      <div class="preview" id="prev-vid" style="display:none"></div>
+      <div class="note" id="note-vid"></div>
+    </div>
+
+    <div class="field">
+      <label>3 · Ajuste del video</label>
+      <div class="seg">
+        <button id="fit-obra"  aria-pressed="true">Cubrir la obra</button>
+        <button id="fit-video" aria-pressed="false">Proporción del video</button>
+      </div>
+      <div class="note">«Cubrir la obra» estira el video a los bordes exactos de la imagen. «Proporción del video» conserva su forma original y puede sobresalir.</div>
+    </div>
+
+    <div class="field">
+      <label>4 · Nombre</label>
+      <input type="text" id="name" placeholder="Sin título" autocomplete="off">
+    </div>
+
+    <button class="btn primary wide" id="save" disabled>Guardar obra</button>
+    <div class="note" style="text-align:center">Al guardar se analiza la imagen y se recompila la biblioteca. Puede tardar unos segundos.</div>
+  </div>
+</div>
+
+<!-- ══════════════ PROGRESO ══════════════ -->
+<div class="busy" id="busy">
+  <div class="pct" id="pct">0%</div>
+  <div class="bar"><i id="bar"></i></div>
+  <p id="busy-msg">Analizando la imagen…</p>
+</div>
+
+<!-- ══════════════ VISOR AR ══════════════ -->
+<div id="ar-root" style="display:none">
+  <div id="gate">
+    <h2>Apunta a la obra</h2>
+    <p>Se pedirá acceso a la cámara. Encuadra la obra completa, con buena luz y sin reflejos.</p>
+    <button class="btn primary" id="enter" disabled>Preparando…</button>
+    <button class="btn ghost" id="gate-back">Volver a la biblioteca</button>
+  </div>
+  <div id="hint">
+    <div class="frame"><span></span><span></span><span></span><span></span></div>
+    <b>Buscando la obra…</b>
+  </div>
+  <button class="arbtn" id="back" aria-label="Volver">←</button>
+  <button class="arbtn" id="sound" aria-label="Sonido">🔊</button>
+</div>
+
+<input type="file" id="file-img" accept="image/*">
+<input type="file" id="file-vid" accept="video/*">
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   CONFIGURACIÓN
+   ═══════════════════════════════════════════════════════════════ */
+const LIB = {
+  compiler : 'https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js',
+  aframe   : 'https://aframe.io/releases/1.4.2/aframe.min.js',
+  mindar   : 'https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js'
+};
+const MAX_COMPILE_SIZE = 1024;   // px, lado mayor al que se reduce la imagen antes de compilar
+
+/* ═══════════════════════════════════════════════════════════════
+   ALMACENAMIENTO LOCAL (IndexedDB)
+   Guarda imágenes, videos y el .mind compilado en el dispositivo.
+   ═══════════════════════════════════════════════════════════════ */
+const DB = (() => {
+  let p;
+  const open = () => p || (p = new Promise((res, rej) => {
+    const r = indexedDB.open('estudio-ar', 1);
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      if (!db.objectStoreNames.contains('pieces')) db.createObjectStore('pieces', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('meta'))   db.createObjectStore('meta');
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror   = () => rej(r.error);
+  }));
+  const run = async (store, mode, fn) => {
+    const db = await open();
+    return new Promise((res, rej) => {
+      const t = db.transaction(store, mode);
+      const req = fn(t.objectStore(store));
+      t.oncomplete = () => res(req ? req.result : undefined);
+      t.onerror    = () => rej(t.error);
+      t.onabort    = () => rej(t.error);
+    });
+  };
+  return {
+    all:     ()      => run('pieces', 'readonly',  s => s.getAll()),
+    put:     o       => run('pieces', 'readwrite', s => s.put(o)),
+    del:     id      => run('pieces', 'readwrite', s => s.delete(id)),
+    getMeta: k       => run('meta',   'readonly',  s => s.get(k)),
+    setMeta: (k, v)  => run('meta',   'readwrite', s => s.put(v, k))
+  };
+})();
+
+/* ═══════════════════════════════════════════════════════════════
+   UTILIDADES
+   ═══════════════════════════════════════════════════════════════ */
+const $ = s => document.querySelector(s);
+const loaded = {};
+// mindar-image.prod.js (el compilador) se publica como MÓDULO ES: son 266 bytes
+// con `import` de sus dependencias. Cargado como script clásico no da error de red
+// pero nunca define window.MINDAR, y el fallo aparece mucho después al compilar.
+// El bundle de A-Frame, en cambio, es un IIFE normal.
+function loadScript(src, tipo) {
+  if (loaded[src]) return loaded[src];
+  return loaded[src] = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    if (tipo) s.type = tipo;
+    s.src = src;
+    s.onload = () => res();
+    s.onerror = () => rej(new Error('No se pudo cargar ' + src));
+    document.head.appendChild(s);
+  });
+}
+const blobToImage = blob => new Promise((res, rej) => {
+  const img = new Image();
+  const url = URL.createObjectURL(blob);
+  img.onload  = () => { URL.revokeObjectURL(url); res(img); };
+  img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Imagen ilegible')); };
+  img.src = url;
+});
+function downscale(img, max) {
+  const s = Math.min(1, max / Math.max(img.width, img.height));
+  if (s === 1) return Promise.resolve(img);
+  const c = document.createElement('canvas');
+  c.width  = Math.round(img.width  * s);
+  c.height = Math.round(img.height * s);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(res => {
+    const out = new Image();
+    out.onload = () => res(out);
+    out.src = c.toDataURL('image/jpeg', 0.92);
+  });
+}
+const videoMeta = blob => new Promise((res, rej) => {
+  const v = document.createElement('video');
+  const url = URL.createObjectURL(blob);
+  v.preload = 'metadata';
+  v.onloadedmetadata = () => {
+    res({ w: v.videoWidth, h: v.videoHeight, dur: v.duration, url });
+  };
+  v.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Video ilegible')); };
+  v.src = url;
+});
+const mb = b => (b.size / 1048576).toFixed(1) + ' MB';
+
+function busy(on, msg) {
+  $('#busy').classList.toggle('on', on);
+  if (msg) $('#busy-msg').textContent = msg;
+  if (!on) progress(0);
+}
+function progress(p) {
+  $('#bar').style.width = p + '%';
+  $('#pct').textContent = Math.round(p) + '%';
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   COMPILACIÓN — analiza todas las imágenes en un solo .mind
+   ═══════════════════════════════════════════════════════════════ */
+async function recompile(pieces) {
+  if (!pieces.length) {
+    await DB.setMeta('mind', null);
+    await DB.setMeta('order', []);
+    return;
+  }
+  busy(true, 'Analizando las imágenes…');
+  progress(2);
+  await loadScript(LIB.compiler, 'module');
+
+  if (!(window.MINDAR && window.MINDAR.IMAGE && window.MINDAR.IMAGE.Compiler)) {
+    throw new Error('El compilador de MindAR no se inicializó. Revisa la conexión a internet y recarga la página.');
+  }
+
+  const imgs = [];
+  for (const p of pieces) imgs.push(await downscale(await blobToImage(p.image), MAX_COMPILE_SIZE));
+
+  const compiler = new window.MINDAR.IMAGE.Compiler();
+  await compiler.compileImageTargets(imgs, pct => progress(Math.max(2, pct)));
+  const buffer = await compiler.exportData();
+
+  await DB.setMeta('mind',  new Blob([buffer]));
+  await DB.setMeta('order', pieces.map(p => p.id));
+  progress(100);
+  busy(false);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   BIBLIOTECA
+   ═══════════════════════════════════════════════════════════════ */
+const sortPieces = a => a.sort((x, y) => x.created - y.created);
+let thumbUrls = [];
+
+async function render() {
+  thumbUrls.forEach(URL.revokeObjectURL);
+  thumbUrls = [];
+
+  const pieces = sortPieces(await DB.all());
+  const mind = await DB.getMeta('mind');
+  $('#status').textContent = pieces.length
+    ? `${pieces.length} obra${pieces.length > 1 ? 's' : ''} · ${mind ? 'compilada' : 'sin compilar'}`
+    : 'biblioteca vacía';
+  $('#export').style.display = mind ? '' : 'none';
+  $('#open-ar').disabled = !pieces.length || !mind;
+
+  if (!pieces.length) {
+    $('#list').innerHTML = `<div class="empty">
+      <h2>Todavía no hay obras</h2>
+      <p>Agrega una imagen y el video que quieres que aparezca sobre ella. Todo se guarda en este dispositivo.</p>
+    </div>`;
+    return;
+  }
+
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  pieces.forEach((p, i) => {
+    const url = URL.createObjectURL(p.image);
+    thumbUrls.push(url);
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="thumb"><span class="idx">TARGET ${String(i).padStart(2, '0')}</span><img src="${url}" alt=""></div>
+      <div class="body">
+        <div style="min-width:0">
+          <div class="name"></div>
+          <div class="meta">${mb(p.video)} · ${p.fit === 'obra' ? 'cubre obra' : 'proporción video'}</div>
+        </div>
+        <button class="btn danger" title="Eliminar">✕</button>
+      </div>`;
+    card.querySelector('.name').textContent = p.name || 'Sin título';
+    card.querySelector('.danger').onclick = async () => {
+      if (!confirm(`¿Eliminar "${p.name || 'Sin título'}"?`)) return;
+      try {
+        await DB.del(p.id);
+        await recompile(sortPieces(await DB.all()));
+      } catch (err) {
+        // Sin esto, un fallo al recompilar deja la pantalla de progreso puesta para siempre
+        busy(false);
+        alert('Se eliminó la obra, pero falló la recompilación: ' + err.message);
+      }
+      render();
+    };
+    grid.appendChild(card);
+  });
+  $('#list').innerHTML = '';
+  $('#list').appendChild(grid);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   FORMULARIO
+   ═══════════════════════════════════════════════════════════════ */
+let draft = { image: null, video: null, imgAspect: 1, vidAspect: 1, fit: 'obra' };
+
+function checkReady() { $('#save').disabled = !(draft.image && draft.video); }
+
+$('#add').onclick    = () => { resetForm(); $('#sheet').classList.add('on'); };
+$('#cancel').onclick = () => $('#sheet').classList.remove('on');
+
+function resetForm() {
+  draft = { image: null, video: null, imgAspect: 1, vidAspect: 1, fit: 'obra' };
+  $('#prev-img').style.display = 'none'; $('#prev-img').innerHTML = '';
+  $('#prev-vid').style.display = 'none'; $('#prev-vid').innerHTML = '';
+  $('#note-img').textContent = ''; $('#note-vid').textContent = '';
+  $('#name').value = '';
+  // Sin limpiar el value, volver a elegir el MISMO archivo no dispara 'change'
+  $('#file-img').value = ''; $('#file-vid').value = '';
+  setFit('obra');
+  checkReady();
+}
+
+$('#drop-img').onclick = () => $('#file-img').click();
+$('#drop-vid').onclick = () => $('#file-vid').click();
+
+$('#file-img').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const img = await blobToImage(f);
+    draft.image = f;
+    draft.imgAspect = img.width / img.height;
+    const url = URL.createObjectURL(f);
+    $('#prev-img').innerHTML = `<img src="${url}" alt="">`;
+    $('#prev-img').style.display = 'flex';
+    $('#note-img').textContent = `${img.width}×${img.height} px · ${mb(f)} · proporción ${draft.imgAspect.toFixed(3)}`;
+  } catch { $('#note-img').textContent = 'No se pudo leer esa imagen.'; }
+  checkReady();
+};
+
+$('#file-vid').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const m = await videoMeta(f);
+    draft.video = f;
+    draft.vidAspect = m.w / m.h;
+    $('#prev-vid').innerHTML = `<video src="${m.url}" controls playsinline muted></video>`;
+    $('#prev-vid').style.display = 'flex';
+    $('#note-vid').textContent = `${m.w}×${m.h} px · ${m.dur.toFixed(1)} s · ${mb(f)}`
+      + (f.size > 30 * 1048576 ? ' · pesado, considera comprimirlo' : '');
+  } catch { $('#note-vid').textContent = 'No se pudo leer ese video. Prueba con un MP4 (H.264).'; }
+  checkReady();
+};
+
+function setFit(v) {
+  draft.fit = v;
+  $('#fit-obra').setAttribute('aria-pressed',  v === 'obra');
+  $('#fit-video').setAttribute('aria-pressed', v === 'video');
+}
+$('#fit-obra').onclick  = () => setFit('obra');
+$('#fit-video').onclick = () => setFit('video');
+
+$('#save').onclick = async () => {
+  $('#sheet').classList.remove('on');
+  try {
+    await DB.put({
+      id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      name: $('#name').value.trim(),
+      image: draft.image,
+      video: draft.video,
+      imgAspect: draft.imgAspect,
+      vidAspect: draft.vidAspect,
+      fit: draft.fit,
+      created: Date.now()
+    });
+    await recompile(sortPieces(await DB.all()));
+    render();
+  } catch (err) {
+    busy(false);
+    alert('No se pudo guardar: ' + err.message + '\n\nSi el video es muy grande, prueba con uno más ligero.');
+  }
+};
+
+/* ═══════════════════════════════════════════════════════════════
+   EXPORTAR .mind  (por si luego quieres una versión estática)
+   ═══════════════════════════════════════════════════════════════ */
+$('#export').onclick = async () => {
+  const blob = await DB.getMeta('mind'); if (!blob) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'targets.mind';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+/* ═══════════════════════════════════════════════════════════════
+   VISOR AR
+   ═══════════════════════════════════════════════════════════════ */
+$('#open-ar').onclick   = () => { location.hash = 'ar'; location.reload(); };
+$('#gate-back').onclick = () => { location.hash = '';   location.reload(); };
+$('#back').onclick      = () => { location.hash = '';   location.reload(); };
+
+async function startAR() {
+  document.body.classList.add('ar');
+  $('#app').style.display = 'none';
+  $('#ar-root').style.display = '';
+
+  const mind   = await DB.getMeta('mind');
+  const order  = (await DB.getMeta('order')) || [];
+  const byId   = Object.fromEntries((await DB.all()).map(p => [p.id, p]));
+  const pieces = order.map(id => byId[id]).filter(Boolean);
+
+  if (!mind || !pieces.length) {
+    $('#gate').querySelector('h2').textContent = 'No hay obras';
+    $('#gate').querySelector('p').textContent  = 'Agrega al menos una obra en la biblioteca antes de abrir la cámara.';
+    $('#enter').style.display = 'none';
+    return;
+  }
+
+  // Dos causas de "pantalla negra" que conviene detectar ANTES de pedir la cámara,
+  // porque el mensaje de permiso denegado no explica ninguna de las dos
+  if (!contextoSeguro()) {
+    $('#gate').querySelector('h2').textContent = 'Hace falta HTTPS';
+    $('#gate').querySelector('p').textContent =
+      'La cámara solo funciona en páginas servidas por HTTPS o desde localhost. ' +
+      'Abrir el archivo con doble clic no sirve: hay que publicarlo en un hosting con certificado.';
+    $('#enter').style.display = 'none';
+    return;
+  }
+  if (navegadorIncrustado()) {
+    $('#gate').querySelector('h2').textContent = 'Abre esto en Safari o Chrome';
+    $('#gate').querySelector('p').textContent =
+      'El navegador interno de esta aplicación bloquea el acceso a la cámara. ' +
+      'Usa el menú «Abrir en el navegador» y vuelve a entrar.';
+    $('#enter').style.display = 'none';
+    return;
+  }
+
+  await loadScript(LIB.aframe);
+  await loadScript(LIB.mindar);
+
+  const mindUrl = URL.createObjectURL(mind);
+
+  const scene = document.createElement('a-scene');
+  scene.setAttribute('mindar-image', {
+    imageTargetSrc: mindUrl,
+    autoStart: false, uiScanning: 'no', uiLoading: 'no', uiError: 'no',
+    // maxTrack vale 1 por defecto: sin esto solo se reconocería UNA obra a la vez,
+    // por más que la biblioteca tenga varias. Cada target simultáneo cuesta CPU,
+    // así que se limita a 2 aunque haya más obras.
+    maxTrack: Math.min(pieces.length, 2),
+    filterMinCF: 0.0001, filterBeta: 0.005, missTolerance: 10, warmupTolerance: 3
+  });
+  // Los componentes de A-Frame se separan con ';', no con ','. Con coma, todo lo que
+  // va después queda dentro del primer valor y se ignora en silencio.
+  scene.setAttribute('renderer', 'colorManagement: true; physicallyCorrectLights: true');
+  scene.setAttribute('vr-mode-ui', 'enabled: false');
+  scene.setAttribute('device-orientation-permission-ui', 'enabled: false');
+
+  const assets = document.createElement('a-assets');
+  assets.setAttribute('timeout', '10000');
+  const videos = [];
+  let activos = 0;
+
+  pieces.forEach((p, i) => {
+    const v = document.createElement('video');
+    v.id = 'vid' + i;
+    v.src = URL.createObjectURL(p.video);
+    v.loop = true;
+    v.preload = 'auto';
+    v.setAttribute('playsinline', '');
+    v.setAttribute('webkit-playsinline', '');
+    assets.appendChild(v);
+    videos.push(v);
+  });
+  scene.appendChild(assets);
+
+  const cam = document.createElement('a-camera');
+  cam.setAttribute('position', '0 0 0');
+  cam.setAttribute('look-controls', 'enabled: false');
+  scene.appendChild(cam);
+
+  pieces.forEach((p, i) => {
+    const t = document.createElement('a-entity');
+    t.setAttribute('mindar-image-target', { targetIndex: i });
+
+    const plane = document.createElement('a-video');
+    plane.setAttribute('src', '#vid' + i);
+    const aspect = p.fit === 'obra' ? p.imgAspect : p.vidAspect;
+    plane.setAttribute('width', 1);
+    plane.setAttribute('height', 1 / aspect);
+    plane.setAttribute('position', '0 0 0.001');
+    t.appendChild(plane);
+
+    t.addEventListener('targetFound', () => {
+      activos++;
+      $('#hint').classList.remove('on');
+      videos.forEach((v, j) => { if (j !== i) v.pause(); });
+      videos[i].play().catch(() => {});
+    });
+    t.addEventListener('targetLost', () => {
+      // Con maxTrack > 1 puede haber dos obras a la vista: el marco de escaneo
+      // solo vuelve cuando no queda ninguna
+      activos = Math.max(0, activos - 1);
+      if (!activos) $('#hint').classList.add('on');
+      videos[i].pause();
+    });
+    scene.appendChild(t);
+  });
+
+  document.body.appendChild(scene);
+
+  const ready = () => { $('#enter').disabled = false; $('#enter').textContent = 'Iniciar'; };
+  scene.hasLoaded ? ready() : scene.addEventListener('loaded', ready);
+
+  $('#enter').onclick = async () => {
+    $('#enter').disabled = true;
+    $('#enter').textContent = 'Abriendo cámara…';
+    // Un solo gesto desbloquea la reproducción con audio de todos los videos (requisito de iOS).
+    // Hay que llamar play() sobre TODOS de forma síncrona dentro del manejador: en cuanto
+    // se hace `await`, iOS deja de considerar que estamos dentro del gesto del usuario y
+    // los videos siguientes quedan sin desbloquear.
+    const desbloqueos = videos.map(v => {
+      try { return Promise.resolve(v.play()).then(() => { v.pause(); v.currentTime = 0; }); }
+      catch { return Promise.resolve(); }
+    });
+    await Promise.allSettled(desbloqueos);
+    try {
+      await scene.systems['mindar-image-system'].start();
+      $('#gate').style.display = 'none';
+      $('#hint').classList.add('on');
+      $('#sound').classList.add('on');
+      $('#back').classList.add('on');
+    } catch (e) {
+      fallo('No se pudo iniciar', 'Ocurrió un error al arrancar el rastreo: ' + (e && e.message || e));
+    }
+  };
+
+  // start() RESUELVE aunque la cámara falle: MindAR no rechaza la promesa, avisa por
+  // el evento 'arError'. Sin escucharlo, un permiso denegado deja al usuario mirando
+  // una pantalla negra con el marco de escaneo y ninguna explicación.
+  scene.addEventListener('arError', ev => {
+    const causa = ev.detail && ev.detail.error;
+    if (causa === 'VIDEO_FAIL') {
+      fallo('Sin acceso a la cámara',
+        'Concede el permiso de cámara para este sitio y vuelve a intentarlo. Si ya lo rechazaste, ' +
+        'tendrás que restablecerlo desde los ajustes del navegador: no se vuelve a preguntar solo.');
+    } else {
+      fallo('No se pudo iniciar el rastreo',
+        'No se pudo leer el archivo de targets. Vuelve a la biblioteca y guarda de nuevo una obra ' +
+        'para forzar la recompilación.');
+    }
+  });
+
+  function fallo(titulo, texto) {
+    $('#gate').style.display = '';
+    $('#gate').querySelector('h2').textContent = titulo;
+    $('#gate').querySelector('p').textContent = texto;
+    $('#hint').classList.remove('on');
+    $('#sound').classList.remove('on');
+    $('#back').classList.remove('on');
+    $('#enter').style.display = 'none';
+  }
+
+  $('#sound').onclick = () => {
+    const muted = !videos[0].muted;
+    videos.forEach(v => v.muted = muted);
+    $('#sound').textContent = muted ? '🔇' : '🔊';
+  };
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   ARRANQUE
+   ═══════════════════════════════════════════════════════════════ */
+const contextoSeguro = () => window.isSecureContext ||
+  location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
+const navegadorIncrustado = () =>
+  /FBAN|FBAV|Instagram|Line\/|Twitter|TikTok|MicroMessenger/i.test(navigator.userAgent || '');
+
+(async () => {
+  if (!window.indexedDB) {
+    document.body.innerHTML = '<div class="wrap"><p>Este navegador no soporta almacenamiento local. Usa Chrome o Safari actualizado.</p></div>';
+    return;
+  }
+
+  // Safari purga el almacenamiento de sitios tras 7 días sin visitas. Esto lo evita
+  // cuando el navegador lo concede; agregar la página a la pantalla de inicio es
+  // la protección de verdad (sección 8.3 del documento técnico).
+  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch {}
+
+  if (location.hash === '#ar') { await startAR(); }
+  else { await render(); }
+})();
+</script>
+</body>
+</html>

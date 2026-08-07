@@ -1,0 +1,12 @@
+# Material de prueba generado con ffmpeg, no forma parte del proyecto
+pruebas/
+
+# Insumos de cada obra: se generan por proyecto y pesan
+*.mind
+overlay.mp4
+visor-publico/*.mp4
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
