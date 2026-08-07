@@ -8,7 +8,7 @@ app, sin servidor y sin cuotas de escaneo.
 
 | | |
 |---|---|
-| **`estudio-ar.html`** | La herramienta. Cargas imagen + video desde un formulario, se compilan los targets en el propio navegador y quedan en una biblioteca local. Un solo archivo, sin build. |
+| **`index.html`** | La herramienta. Cargas imagen + video desde un formulario, se compilan los targets en el propio navegador y quedan en una biblioteca local. Un solo archivo, sin build. |
 | **`visor-publico/index.html`** | Visor estático de una obra fija, para exponer al público con un código QR. |
 | **`herramientas/`** | Scripts de codificación de video (FFmpeg) y servidor local de pruebas. |
 
@@ -27,7 +27,7 @@ aplicación, no hay base de datos y no hay costo por escaneo.
 
 ## Limitación importante
 
-La biblioteca de `estudio-ar.html` vive en el navegador de **un solo dispositivo**.
+La biblioteca de `index.html` vive en el navegador de **un solo dispositivo**.
 No se sincroniza entre equipos y no la ve nadie más. Para publicar una obra al
 público se exporta su `.mind` y se monta en `visor-publico/`.
 

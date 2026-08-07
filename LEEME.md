@@ -5,7 +5,7 @@ reproduce un video. Sin app, sin servidor, sin cuotas de escaneo.
 
 ```
 REALIDAD AUMENTADA 2/
-├── estudio-ar.html     ← LA APLICACIÓN. Un solo archivo. Es lo que publicas.
+├── index.html           ← LA APLICACIÓN. Un solo archivo. Es lo que publicas.
 ├── visor-publico/
 │   └── index.html         visor estático, para exponer una obra al público (v1.0)
 ├── herramientas/
@@ -23,7 +23,7 @@ REALIDAD AUMENTADA 2/
 
 Son dos cosas distintas y conviene no confundirlas.
 
-| | `estudio-ar.html` | `visor-publico/index.html` |
+| | `index.html` | `visor-publico/index.html` |
 |---|---|---|
 | Para qué | **Tu herramienta de trabajo.** Cargas obras y las miras | **Publicar una obra al público** |
 | Quién lo usa | Tú, desde tu teléfono | Cualquiera que escanee el QR |
@@ -31,19 +31,23 @@ Son dos cosas distintas y conviene no confundirlas.
 | Dónde vive | IndexedDB de **tu** navegador | Archivos en el hosting |
 | Agregar una obra | Formulario, sin redesplegar | Editar el HTML y volver a subir |
 
-**Empieza por `estudio-ar.html`.** Cuando tengas una obra lista para exponer, exporta
+**Empieza por `index.html`.** Cuando tengas una obra lista para exponer, exporta
 su `.mind` desde ahí y móntala en `visor-publico/`. Eso es la sección 12.1 del
 documento técnico.
 
 ---
 
-## Uso de `estudio-ar.html`
+## Uso de `index.html`
 
 ### Publicar
 
-Es un archivo suelto. **Netlify Drop** es lo más rápido: entra en
-`app.netlify.com/drop`, arrastra el archivo (renombrado `index.html`), y tienes HTTPS
-en 30 segundos. **Cloudflare Pages** si prefieres ancho de banda ilimitado.
+**Netlify Drop** es lo más rápido: entra en `app.netlify.com/drop`, arrastra la carpeta
+completa, y tienes HTTPS en 30 segundos. **Cloudflare Pages** si prefieres ancho de
+banda ilimitado.
+
+La aplicación se llama `index.html` precisamente para que el sitio funcione en la raíz.
+Si le cambias el nombre, la URL principal dará **404** y habrá que entrar por
+`/nombre-que-le-pusiste.html`.
 
 Abrirlo con doble clic sirve para cargar obras, pero **no abre la cámara**:
 `getUserMedia` exige HTTPS o `localhost`.
@@ -129,7 +133,7 @@ distinguen por color se confunden entre sí.
 powershell -ExecutionPolicy Bypass -File "herramientas/servidor-local.ps1"
 ```
 
-`http://localhost:8000/estudio-ar.html`. `localhost` cuenta como contexto seguro, así
+`http://localhost:8000`. `localhost` cuenta como contexto seguro, así
 que la cámara funciona sin HTTPS.
 
 Para probar desde el teléfono en la misma red esto **no** basta: la IP local va por
@@ -185,7 +189,7 @@ powershell -ExecutionPolicy Bypass -File "herramientas/codificar-transparente.ps
 ```
 
 El shader está implementado en `visor-publico/index.html` (opción `transparent: true`),
-**no** en `estudio-ar.html`, que solo maneja video opaco.
+**no** en `index.html`, que solo maneja video opaco.
 
 Antes de meterte en esto: si el video cubre exactamente la obra completa, no necesitas
 transparencia.
@@ -194,7 +198,7 @@ transparencia.
 
 ## Correcciones aplicadas al código
 
-`estudio-ar.html` viene del documento técnico v2.0, con estos arreglos verificados en
+`index.html` viene del documento técnico v2.0, con estos arreglos verificados en
 navegador:
 
 1. **El compilador nunca cargaba.** `mindar-image.prod.js` de la 1.2.5 es un módulo ES,
