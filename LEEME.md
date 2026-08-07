@@ -160,6 +160,7 @@ En dispositivo real, nunca solo en el escritorio:
 | Síntoma | Causa | Solución |
 |---|---|---|
 | Pantalla negra, no abre la cámara | No es HTTPS | Publicar en hosting con certificado |
+| **Todo negro pero el video sí aparece sobre la obra** | El fondo opaco de `body` tapa la cámara | Ya corregido: en modo AR `body` va transparente y el fondo se pone en `html` |
 | «Sin acceso a la cámara» y no vuelve a preguntar | Rechazo previo | Restablecer el permiso en ajustes del navegador |
 | No abre la cámara desde Instagram | Navegador incrustado | La app lo detecta y avisa; hay que abrir en Safari/Chrome |
 | **Una obra reproduce el video de otra** | Desajuste entre `order` y el `.mind` | Eliminar y volver a agregar la obra |

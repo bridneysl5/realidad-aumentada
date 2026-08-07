@@ -22,7 +22,13 @@
 html,body{margin:0;min-height:100%;background:var(--ink);color:var(--paper);
   font-family:ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
-body.ar{overflow:hidden}
+/* MindAR inserta el video de la cámara como hijo de <body> con z-index:-2.
+   El fondo del propio body se pinta DESPUÉS de los hijos con z-index negativo,
+   así que un fondo opaco tapa la cámara por completo: se ve todo negro aunque el
+   rastreo funcione. En modo AR el body tiene que ser transparente.
+   El fondo de <html> sí puede quedarse: la raíz se pinta antes que todo. */
+body.ar{overflow:hidden;background:transparent}
+body.ar a-scene, body.ar .a-canvas{background:transparent!important}
 button{font:inherit;cursor:pointer}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 

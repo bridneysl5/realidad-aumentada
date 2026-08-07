@@ -22,13 +22,20 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: var(--fondo);
     color: var(--texto);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
+  /* El fondo va SOLO en <html>. MindAR inserta el video de la cámara como hijo de
+     <body> con z-index:-2, y el fondo del propio body se pinta después de los hijos
+     con z-index negativo: un fondo opaco ahí tapa la cámara y se ve todo negro,
+     aunque el rastreo funcione. La raíz, en cambio, se pinta antes que todo. */
+  html { background: var(--fondo); }
+  body { background: transparent; }
+
   a-scene { width: 100vw; height: 100vh; }
+  a-scene, .a-canvas { background: transparent !important; }
 
   /* MindAR inyecta su propio canvas de video; lo dejamos a pantalla completa */
   .mindar-ui-overlay { display: none !important; }
