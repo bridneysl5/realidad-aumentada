@@ -228,6 +228,8 @@ En dispositivo real, nunca solo en el escritorio:
 | El video tiembla | Rastreo inestable | Bajar `filterBeta` a 0.001 |
 | El video parpadea | Pérdidas momentáneas | Subir `missTolerance` a 15–20 |
 | La compilación tarda muchísimo | Dispositivo lento | Normal; ~20 s por imagen en gama baja |
+| **Se queda clavado en 2 %** | El navegador no tiene WebGL | Configuración → Sistema → activar aceleración de gráficos, y reiniciar el navegador. En Brave, bajar además el escudo del sitio |
+| «El análisis se quedó parado» | La GPU se degrada tras muchas compilaciones seguidas | Recargar la página (o cerrar y abrir la pestaña) y reintentar |
 | «No se pudo leer ese video» | Códec no soportado (HEVC, ProRes, AVI) | Reencodar a H.264 |
 | La biblioteca desapareció | Purga de Safari a los 7 días | Agregar a pantalla de inicio; recargar desde los originales |
 | Cambié de dominio y perdí todo | El almacenamiento va atado al origen | Definir el dominio antes de cargar contenido |

@@ -335,6 +335,13 @@ async function aBlobReal(f) {
   return new Blob([buf], { type: f.type || 'application/octet-stream' });
 }
 
+function hayWebGL() {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl'));
+  } catch { return false; }
+}
+
 function busy(on, msg) {
   $('#busy').classList.toggle('on', on);
   if (msg) $('#busy-msg').textContent = msg;
@@ -354,6 +361,12 @@ async function recompile(pieces) {
     await DB.setMeta('order', []);
     return;
   }
+  // El compilador corre sobre TensorFlow.js, que EXIGE WebGL: no hay respaldo en CPU.
+  // Sin esta comprobación, tfjs cae al backend 'cpu', revienta con
+  // "Kernel 'BinomialFilter' not registered", y como el fallo ocurre dentro de una
+  // promesa suelta el await de abajo no se resuelve nunca: se queda clavado en 2 %.
+  if (!hayWebGL()) throw new Error('SIN_WEBGL');
+
   busy(true, 'Analizando las imágenes…');
   progress(2);
   await loadScript(LIB.compiler, 'module');
@@ -366,8 +379,28 @@ async function recompile(pieces) {
   for (const p of pieces) imgs.push(await downscale(await blobToImage(p.image), MAX_COMPILE_SIZE));
 
   const compiler = new window.MINDAR.IMAGE.Compiler();
-  await compiler.compileImageTargets(imgs, pct => progress(Math.max(2, pct)));
-  const buffer = await compiler.exportData();
+
+  // Perro guardián: si el porcentaje no avanza en 2 minutos, damos la compilación por
+  // colgada en vez de dejar la pantalla de progreso puesta indefinidamente.
+  // El margen es amplio a propósito: abortar una compilación que iba bien, en un
+  // teléfono lento, sería peor que esperar de más.
+  let ultimoAvance = Date.now(), vigilante = null;
+  const atascado = new Promise((_, rechazar) => {
+    vigilante = setInterval(() => {
+      if (Date.now() - ultimoAvance > 120000) rechazar(new Error('COMPILACION_ATASCADA'));
+    }, 3000);
+  });
+
+  let buffer;
+  try {
+    await Promise.race([
+      compiler.compileImageTargets(imgs, pct => { ultimoAvance = Date.now(); progress(Math.max(2, pct)); }),
+      atascado
+    ]);
+    buffer = await compiler.exportData();
+  } finally {
+    clearInterval(vigilante);
+  }
 
   await DB.setMeta('mind',  new Blob([buffer]));
   await DB.setMeta('order', pieces.map(p => p.id));
@@ -426,7 +459,7 @@ async function render() {
       } catch (err) {
         // Sin esto, un fallo al recompilar deja la pantalla de progreso puesta para siempre
         busy(false);
-        alert('Se eliminó la obra, pero falló la recompilación: ' + err.message);
+        alert('Se eliminó la obra, pero falló la recompilación.\n\n' + (await diagnostico(err)));
       }
       render();
     };
@@ -535,6 +568,23 @@ $('#save').onclick = async () => {
 async function diagnostico(err) {
   const m = (err && err.message) || String(err);
   const nombre = (err && err.name) || '';
+
+  if (m === 'SIN_WEBGL') {
+    return 'Este navegador no tiene WebGL activado, y el análisis de la imagen lo necesita.\n\n' +
+      'En Chrome o Brave:\n' +
+      '1. Abre el menú (⋮) → Configuración → Sistema\n' +
+      '2. Activa «Usar aceleración de gráficos cuando esté disponible»\n' +
+      '3. Cierra y vuelve a abrir el navegador\n\n' +
+      'Si usas Brave, prueba también bajando el escudo (el león de la barra) para este sitio.\n\n' +
+      'Si no lo consigues, hazlo desde el celular: ahí casi siempre funciona.';
+  }
+
+  if (m === 'COMPILACION_ATASCADA') {
+    return 'El análisis de la imagen se quedó parado.\n\n' +
+      'Suele ser falta de memoria o una imagen demasiado pesada.\n\n' +
+      'Prueba con una imagen más pequeña (1000 a 1500 px de lado mayor), ' +
+      'cierra otras pestañas y vuelve a intentarlo.';
+  }
 
   if (/InvalidBlob|Failed to write blobs/i.test(m)) {
     return 'No se pudo guardar el archivo.\n\n' +
@@ -1075,7 +1125,20 @@ const navegadorIncrustado = () =>
   try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch {}
 
   if (location.hash === '#ar') { await startAR(); }
-  else { await render(); }
+  else {
+    await render();
+    // Avisar ANTES de que cargue imagen y video, no después de esperar la compilación
+    if (!hayWebGL()) {
+      const av = document.createElement('div');
+      av.className = 'empty';
+      av.style.cssText = 'border-color:var(--danger);margin-bottom:18px';
+      av.innerHTML = '<h2>Falta activar los gráficos</h2><p>Este navegador no tiene WebGL, ' +
+        'y sin eso no se puede analizar la imagen. Actívalo en <b>Configuración → Sistema → ' +
+        'Usar aceleración de gráficos</b> y reinicia el navegador. Si usas Brave, baja también ' +
+        'el escudo para este sitio. Desde el celular suele funcionar sin tocar nada.</p>';
+      $('#list').prepend(av);
+    }
+  }
 })();
 </script>
 </body>
