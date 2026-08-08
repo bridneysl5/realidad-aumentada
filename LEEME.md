@@ -19,21 +19,59 @@ REALIDAD AUMENTADA 2/
 
 ---
 
-## Cuál de los dos usar
+## Los dos lados: tu admin y el link de tus clientes
 
-Son dos cosas distintas y conviene no confundirlas.
+Esto es lo más importante de entender.
 
-| | `index.html` | `visor-publico/index.html` |
+| | **Admin** (`index.html`) | **Link del cliente** (lo genera el admin) |
 |---|---|---|
-| Para qué | **Tu herramienta de trabajo.** Cargas obras y las miras | **Publicar una obra al público** |
-| Quién lo usa | Tú, desde tu teléfono | Cualquiera que escanee el QR |
-| Contenido | Biblioteca de N obras, se agregan desde un formulario | Una obra fija, definida en el código |
-| Dónde vive | IndexedDB de **tu** navegador | Archivos en el hosting |
-| Agregar una obra | Formulario, sin redesplegar | Editar el HTML y volver a subir |
+| Quién entra | Solo tú | Cualquiera con el link o el QR |
+| Qué hace | Cargas obras, videos y publicas | Solo escanea y ve el video |
+| Puede subir cosas | Sí | **No.** No hay formulario ni biblioteca |
+| Dónde vive el contenido | IndexedDB de tu navegador | Archivos en el hosting |
+| Créditos abajo | No | *hecho con amor ♥ por momentos365.com* |
 
-**Empieza por `index.html`.** Cuando tengas una obra lista para exponer, exporta
-su `.mind` desde ahí y móntala en `visor-publico/`. Eso es la sección 12.1 del
-documento técnico.
+**El link del admin no se comparte con clientes.** Si se lo mandas, verán "biblioteca
+vacía": tu biblioteca vive en el navegador de tu teléfono y no viaja a ningún lado.
+
+### Es UN solo link para todas las obras
+
+El paquete que genera el botón **Publicar** lleva todas las obras juntas. El visor
+reconoce cuál está enfocando el cliente y reproduce el video que corresponde. No
+necesitas un link por cliente ni un sitio por obra.
+
+```
++ Nueva obra  ──▶  se guarda y compila en tu teléfono
+                        │
+                   [ Publicar ]
+                        │
+                   ar-publico.zip   (visor + todas las obras + todos los videos)
+                        │
+              arrastrar a app.netlify.com/drop
+                        │
+                   UNA URL  ──▶  QR  ──▶  tus clientes
+```
+
+### Cómo publicar
+
+1. En el admin, pulsa **Publicar** (arriba a la derecha). Descarga `ar-publico.zip`.
+2. Entra a `app.netlify.com/drop` y arrastra el **.zip** tal cual, sin descomprimir.
+3. Te da una URL. Esa es la que compartes, o conviertes en código QR.
+
+### Cuando agregues una obra nueva
+
+Vuelve a pulsar **Publicar** y sube el paquete nuevo **al mismo sitio de Netlify**
+(Deploys → arrastrar ahí), no a uno nuevo. Así el link de siempre sigue funcionando y
+los QR ya impresos no se rompen.
+
+Si creas un sitio nuevo cada vez, cada uno tendrá su propia URL y los QR viejos
+apuntarán a la versión antigua.
+
+### Sobre `visor-publico/`
+
+Es una plantilla de una sola obra, editable a mano, para casos especiales donde
+quieras control total del HTML. Para el uso normal no la necesitas: el botón
+**Publicar** genera todo solo.
 
 ---
 
@@ -76,6 +114,26 @@ obra reprodujera el video de otra, ese número es por donde se empieza a mirar.
 
 Para que «cubrir la obra» quede bien, exporta el video con la misma proporción de la
 imagen. Obra cuadrada, video cuadrado.
+
+### Cuánto espacio hay
+
+Dos límites distintos, que conviene no mezclar:
+
+| | Límite | Qué significa |
+|---|---|---|
+| **Tu biblioteca** (admin) | Lo que dé tu navegador | En tu teléfono ronda los 2.8 GB. Con videos de 8 MB son unas 300 obras. No es la restricción real. |
+| **El sitio de Netlify** | 100 GB de tráfico al mes (plan gratuito) | Con videos de 6 MB, unas 16 000 visualizaciones mensuales. |
+
+Traducido: si un cliente enseña su obra a 50 personas, son 300 MB. Necesitarías más de
+300 clientes activos al mes para acercarte al límite.
+
+Si algún día te quedas corto, **Cloudflare Pages** da tráfico ilimitado en el plan
+gratuito y se usa igual. Verifica los límites vigentes al momento de contratar, que
+estos planes cambian.
+
+Lo que sí crece es el **tamaño del paquete**: todas las obras van en el mismo ZIP. Con
+50 obras de 8 MB serían 400 MB por subida. Cuando llegues ahí, toca pasar al backend
+con sincronización (§12.2 del documento técnico) o dividir en varios sitios.
 
 ### Lo que hay que entender del almacenamiento
 

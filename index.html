@@ -63,6 +63,10 @@ header.top .sub{font-family:var(--mono);font-size:11px;color:var(--dimmer);
 .card .body{padding:13px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .card .name{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card .meta{font-family:var(--mono);font-size:10.5px;color:var(--dimmer);margin-top:3px}
+.card .acciones{display:flex;align-items:center;gap:2px;flex-shrink:0}
+.card .pub{border:1px solid var(--line);background:transparent;color:var(--paper);
+  border-radius:8px;padding:7px 11px;font-size:12.5px;font-weight:500;white-space:nowrap}
+.card .pub:hover{background:var(--ink-3);border-color:var(--dimmer)}
 
 .empty{border:1px dashed var(--line);border-radius:14px;padding:52px 24px;text-align:center}
 .empty h2{margin:0 0 8px;font-size:17px;font-weight:600}
@@ -143,7 +147,7 @@ input[type=file]{display:none}
         <h1>Estudio AR</h1>
         <div class="sub" id="status">cargando…</div>
       </div>
-      <button class="btn ghost" id="export" title="Descargar targets.mind">↓ .mind</button>
+      <button class="btn primary" id="export" title="Generar el paquete con todas las obras">Publicar</button>
     </header>
     <div id="list"></div>
   </div>
@@ -553,16 +557,327 @@ async function diagnostico(err) {
 }
 
 /* ═══════════════════════════════════════════════════════════════
+   PUBLICAR — genera el paquete que se entrega al cliente
+   Tres archivos en un ZIP: el visor, la obra compilada y el video.
+   El cliente solo escanea; no hay biblioteca ni carga de nada.
+   ═══════════════════════════════════════════════════════════════ */
+
+// ZIP sin compresión: el MP4 y el .mind ya vienen comprimidos, así que comprimir
+// otra vez no ahorraría nada y evita depender de ninguna librería externa.
+const CRC_TABLA = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(u8) {
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) crc = CRC_TABLA[(crc ^ u8[i]) & 0xFF] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+function armarZip(archivos) {
+  const enc = new TextEncoder();
+  const d = new Date();
+  const hora  = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const fecha = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+
+  const cuerpo = [], central = [];
+  let offset = 0;
+
+  for (const f of archivos) {
+    const nombre = enc.encode(f.nombre);
+    const crc = crc32(f.datos);
+    const n = f.datos.length;
+
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true);
+    lh.setUint16(4, 20, true); lh.setUint16(6, 0, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, hora, true); lh.setUint16(12, fecha, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, n, true); lh.setUint32(22, n, true);
+    lh.setUint16(26, nombre.length, true); lh.setUint16(28, 0, true);
+    cuerpo.push(new Uint8Array(lh.buffer), nombre, f.datos);
+
+    const cd = new DataView(new ArrayBuffer(46));
+    cd.setUint32(0, 0x02014b50, true);
+    cd.setUint16(4, 20, true); cd.setUint16(6, 20, true);
+    cd.setUint16(8, 0, true);  cd.setUint16(10, 0, true);
+    cd.setUint16(12, hora, true); cd.setUint16(14, fecha, true);
+    cd.setUint32(16, crc, true); cd.setUint32(20, n, true); cd.setUint32(24, n, true);
+    cd.setUint16(28, nombre.length, true);
+    cd.setUint16(30, 0, true); cd.setUint16(32, 0, true); cd.setUint16(34, 0, true);
+    cd.setUint16(36, 0, true); cd.setUint32(38, 0, true);
+    cd.setUint32(42, offset, true);
+    central.push(new Uint8Array(cd.buffer), nombre);
+
+    offset += 30 + nombre.length + n;
+  }
+
+  const tamCentral = central.reduce((s, a) => s + a.length, 0);
+  const eocd = new DataView(new ArrayBuffer(22));
+  eocd.setUint32(0, 0x06054b50, true);
+  eocd.setUint16(8, archivos.length, true); eocd.setUint16(10, archivos.length, true);
+  eocd.setUint32(12, tamCentral, true); eocd.setUint32(16, offset, true);
+
+  return new Blob([...cuerpo, ...central, new Uint8Array(eocd.buffer)], { type: 'application/zip' });
+}
+
+const escaparHtml = s => String(s).replace(/[&<>"]/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const nombreArchivo = s => (String(s || 'obra').toLowerCase()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'obra');
+
+// Visor que recibe el cliente. Es un archivo aparte del admin a propósito: no lleva
+// biblioteca, ni IndexedDB, ni formulario. Solo abre la cámara y reproduce.
+const PLANTILLA_VISOR = `<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>__TITULO__</title>
+<script src="https://aframe.io/releases/1.4.2/aframe.min.js"><\/script>
+<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"><\/script>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;color:#fff;
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+html{background:#000}
+body{background:transparent}
+a-scene,.a-canvas{background:transparent!important}
+.mindar-ui-overlay{display:none!important}
+#inicio{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;
+ justify-content:center;gap:26px;padding:32px 28px 92px;text-align:center;
+ background:radial-gradient(circle at 50% 38%,#1c1c1c 0%,#000 72%)}
+#inicio h1{margin:0;font-size:clamp(23px,6.5vw,32px);font-weight:600;letter-spacing:-.02em;line-height:1.25}
+#inicio p{margin:0;max-width:30ch;font-size:15px;line-height:1.55;color:rgba(255,255,255,.6)}
+.boton{appearance:none;border:0;border-radius:999px;padding:17px 40px;font-size:17px;font-weight:600;
+ font-family:inherit;color:#000;background:#fff;cursor:pointer;touch-action:manipulation}
+.boton:active{transform:scale(.96)}
+.boton:disabled{opacity:.5}
+.aviso{font-size:12.5px;line-height:1.5;color:rgba(255,255,255,.4);max-width:34ch}
+#escaneo{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;
+ justify-content:center;gap:26px;pointer-events:none}
+#escaneo.on{display:flex}
+.marco{width:min(62vw,260px);aspect-ratio:1;position:relative;animation:respirar 2.6s ease-in-out infinite}
+.marco span{position:absolute;width:32px;height:32px;border:3px solid #fff;opacity:.9}
+.marco span:nth-child(1){top:0;left:0;border-right:0;border-bottom:0;border-radius:6px 0 0 0}
+.marco span:nth-child(2){top:0;right:0;border-left:0;border-bottom:0;border-radius:0 6px 0 0}
+.marco span:nth-child(3){bottom:0;left:0;border-right:0;border-top:0;border-radius:0 0 0 6px}
+.marco span:nth-child(4){bottom:0;right:0;border-left:0;border-top:0;border-radius:0 0 6px 0}
+@keyframes respirar{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.94);opacity:.55}}
+#escaneo p{margin:0;font-size:15px;font-weight:500;text-shadow:0 1px 12px rgba(0,0,0,.85)}
+#sonido{position:fixed;z-index:25;top:calc(16px + env(safe-area-inset-top));right:16px;width:48px;height:48px;
+ display:none;align-items:center;justify-content:center;border:0;border-radius:50%;
+ background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+ color:#fff;font-size:20px;cursor:pointer}
+#sonido.on{display:flex}
+#error{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;align-items:center;
+ justify-content:center;gap:18px;padding:32px 28px 92px;text-align:center;background:#000}
+#error.on{display:flex}
+#error h2{margin:0;font-size:20px;font-weight:600}
+#error p{margin:0;max-width:32ch;font-size:15px;line-height:1.55;color:rgba(255,255,255,.6)}
+.credito{position:fixed;z-index:35;left:0;right:0;bottom:calc(15px + env(safe-area-inset-bottom));
+ text-align:center;font-size:12.5px;color:rgba(255,255,255,.7);text-decoration:none;
+ text-shadow:0 1px 9px rgba(0,0,0,.95)}
+.credito b{font-weight:600;color:rgba(255,255,255,.92)}
+.credito i{font-style:normal;color:#ff5d7a;text-shadow:0 0 10px rgba(255,93,122,.55)}
+:focus-visible{outline:3px solid #4da3ff;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){.marco{animation:none}}
+</style>
+</head>
+<body>
+
+<a-scene id="escena" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false"
+ renderer="colorManagement: true; antialias: true; alpha: true"
+ mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no; maxTrack: __MAXTRACK__; filterMinCF: 0.0001; filterBeta: 0.005; missTolerance: 10; warmupTolerance: 3">
+  <a-assets timeout="20000">
+__ASSETS__
+  </a-assets>
+  <a-camera position="0 0 0" look-controls="enabled: false" cursor="fuse: false" raycaster="objects: none"></a-camera>
+__ENTIDADES__
+</a-scene>
+
+<div id="inicio">
+  <h1>__TITULO__</h1>
+  <p>Apunta la cámara a la imagen y espera un instante.</p>
+  <button class="boton" id="empezar" type="button">Iniciar</button>
+  <p class="aviso">Se usa la cámara solo para reconocer la imagen.<br>No se graba ni se envía nada.</p>
+</div>
+
+<div id="escaneo"><div class="marco"><span></span><span></span><span></span><span></span></div><p>Buscando…</p></div>
+<button id="sonido" type="button" aria-label="Sonido">&#128266;</button>
+<div id="error" role="alert"><h2 id="etit"></h2><p id="etxt"></p></div>
+
+<a class="credito" href="https://momentos365.com" target="_blank" rel="noopener">hecho con amor <i>&hearts;</i> por <b>momentos365.com</b></a>
+
+<script>
+(function(){
+ var escena=document.getElementById('escena');
+ var inicio=document.getElementById('inicio');
+ var escaneo=document.getElementById('escaneo'), sonido=document.getElementById('sonido');
+ var error=document.getElementById('error');
+ var obras=[].slice.call(document.querySelectorAll('.obra'));
+ var videos=obras.map(function(t,i){return document.getElementById('v'+i);});
+ var conAudio=true, activos=0, iniciado=false;
+
+ function seguro(){return window.isSecureContext||location.protocol==='https:'||
+  location.hostname==='localhost'||location.hostname==='127.0.0.1';}
+ function incrustado(){return /FBAN|FBAV|Instagram|TikTok|MicroMessenger/i.test(navigator.userAgent||'');}
+ function fallo(t,x){document.getElementById('etit').textContent=t;
+  document.getElementById('etxt').textContent=x;error.classList.add('on');
+  escaneo.classList.remove('on');sonido.classList.remove('on');}
+ function pinta(){escaneo.classList.toggle('on',iniciado&&activos===0);}
+
+ obras.forEach(function(t,i){
+  t.addEventListener('targetFound',function(){
+   activos++;pinta();
+   videos.forEach(function(v,j){if(j!==i)v.pause();});
+   videos[i].muted=!conAudio;
+   videos[i].play().catch(function(){});
+  });
+  t.addEventListener('targetLost',function(){
+   activos=Math.max(0,activos-1);pinta();videos[i].pause();
+  });
+ });
+
+ sonido.onclick=function(){conAudio=!conAudio;
+  videos.forEach(function(v){v.muted=!conAudio;});
+  sonido.innerHTML=conAudio?'&#128266;':'&#128263;';};
+
+ var reloj=null;
+ function pararReloj(){if(reloj){clearTimeout(reloj);reloj=null;}}
+
+ escena.addEventListener('arError',function(ev){
+  pararReloj();
+  var c=ev.detail&&ev.detail.error;
+  if(c==='VIDEO_FAIL')fallo('Sin acceso a la cámara',
+   'Concede el permiso de cámara y vuelve a entrar. Si ya lo rechazaste, tendrás que activarlo desde los ajustes del navegador.');
+  else fallo('No se pudo iniciar','No se pudo cargar el contenido. Revisa tu conexión y vuelve a intentarlo.');
+ });
+
+ document.getElementById('empezar').onclick=function(){
+  var b=this;b.disabled=true;b.textContent='Abriendo cámara…';
+  if(!seguro()){fallo('Se requiere HTTPS','Esta página debe abrirse por HTTPS para poder usar la cámara.');return;}
+  if(incrustado()){fallo('Abre el enlace en tu navegador',
+   'El navegador interno de esta aplicación bloquea la cámara. Usa «Abrir en Safari» o «Abrir en Chrome».');return;}
+  // Todos los play() deben lanzarse de forma sincrona dentro del gesto: en cuanto
+  // hay un await, iOS deja de considerar que seguimos dentro del toque del usuario
+  videos.forEach(function(v){
+   var p=v.play();
+   if(p&&p.then)p.then(function(){v.pause();v.currentTime=0;}).catch(function(){});
+  });
+  // Si la cámara está ocupada por otra app, start() puede no resolver ni fallar nunca.
+  // Sin este límite el botón se queda en "Abriendo cámara…" para siempre.
+  reloj=setTimeout(function(){
+   fallo('La cámara no responde',
+    'Cierra otras aplicaciones que puedan estar usando la cámara (la app de cámara, videollamadas) y vuelve a abrir este enlace.');
+  },12000);
+
+  escena.systems['mindar-image-system'].start().then(function(){
+   pararReloj();
+   iniciado=true;inicio.style.display='none';sonido.classList.add('on');pinta();
+  }).catch(function(e){pararReloj();fallo('No se pudo iniciar',(e&&e.message)||String(e));});
+ };
+
+ document.addEventListener('visibilitychange',function(){
+  if(document.hidden)videos.forEach(function(v){v.pause();});
+ });
+
+ if(!seguro())document.querySelector('.aviso').innerHTML='<b>Aviso:</b> esta página no usa HTTPS, la cámara no funcionará.';
+ else if(incrustado())document.querySelector('.aviso').innerHTML='<b>Abre este enlace en Safari o Chrome.</b><br>El navegador de esta app no permite usar la cámara.';
+})();
+<\/script>
+</body>
+</html>
+`;
+
+async function publicarBiblioteca() {
+  try {
+    const mindBlob = await DB.getMeta('mind');
+    const order = (await DB.getMeta('order')) || [];
+    const porId = Object.fromEntries((await DB.all()).map(p => [p.id, p]));
+    // El orden de `order` ES el targetIndex dentro del .mind. Respetarlo aquí es lo
+    // único que evita que una obra reproduzca el video de otra.
+    const obras = order.map(id => porId[id]).filter(Boolean);
+
+    if (!mindBlob || !obras.length) {
+      alert('Primero agrega al menos una obra.');
+      return;
+    }
+
+    busy(true, 'Armando el paquete…');
+    progress(10);
+
+    const assets = [], entidades = [], archivos = [];
+
+    for (let i = 0; i < obras.length; i++) {
+      const p = obras[i];
+      const nombreVideo = 'obra-' + String(i).padStart(2, '0') + '.mp4';
+      const aspect = p.fit === 'obra' ? p.imgAspect : p.vidAspect;
+
+      // preload="none": si no, cada visitante se descarga TODOS los videos al entrar.
+      // Con none, cada uno se descarga cuando su obra se detecta.
+      assets.push('    <video id="v' + i + '" src="./' + nombreVideo +
+        '" preload="none" loop playsinline webkit-playsinline></video>');
+
+      entidades.push(
+        '  <a-entity class="obra" mindar-image-target="targetIndex: ' + i + '">\n' +
+        '    <a-video src="#v' + i + '" width="1" height="' + (1 / aspect).toFixed(5) +
+        '" position="0 0 0.001"></a-video>\n' +
+        '  </a-entity>');
+
+      archivos.push({ nombre: nombreVideo, datos: new Uint8Array(await p.video.arrayBuffer()) });
+      progress(10 + Math.round(70 * (i + 1) / obras.length));
+    }
+
+    const html = PLANTILLA_VISOR
+      .replace(/__TITULO__/g, 'Realidad aumentada')
+      .replace(/__MAXTRACK__/g, String(Math.min(obras.length, 2)))
+      .replace('__ASSETS__', assets.join('\n'))
+      .replace('__ENTIDADES__', entidades.join('\n'));
+
+    archivos.unshift(
+      { nombre: 'index.html',   datos: new TextEncoder().encode(html) },
+      { nombre: 'targets.mind', datos: new Uint8Array(await mindBlob.arrayBuffer()) }
+    );
+
+    progress(90);
+    const zip = armarZip(archivos);
+
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(zip);
+    a.download = 'ar-publico.zip';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 6000);
+
+    progress(100);
+    busy(false);
+    alert('Paquete listo: ' + obras.length + ' obra' + (obras.length > 1 ? 's' : '') +
+      ', ' + (zip.size / 1048576).toFixed(1) + ' MB.\n\n' +
+      'Para obtener EL link:\n\n' +
+      '1. Entra a app.netlify.com/drop\n' +
+      '2. Arrastra ahí el archivo ar-publico.zip\n' +
+      '3. En 30 segundos te da la URL\n\n' +
+      'Es una sola URL para todas las obras: el visor reconoce cuál está enfocando y ' +
+      'reproduce el video que corresponde. Tus clientes solo escanean.\n\n' +
+      'Cada vez que agregues una obra, vuelve a publicar y sube el nuevo paquete al ' +
+      'MISMO sitio de Netlify para conservar el link.');
+  } catch (err) {
+    busy(false);
+    alert('No se pudo generar el paquete: ' + ((err && err.message) || err));
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
    EXPORTAR .mind  (por si luego quieres una versión estática)
    ═══════════════════════════════════════════════════════════════ */
-$('#export').onclick = async () => {
-  const blob = await DB.getMeta('mind'); if (!blob) return;
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'targets.mind';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
+$('#export').onclick = publicarBiblioteca;
 
 /* ═══════════════════════════════════════════════════════════════
    VISOR AR
